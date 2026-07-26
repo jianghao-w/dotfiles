@@ -16,6 +16,15 @@ in
     jq        # json on the command line
     lazygit
     neovim
+
+    # language servers for Neovim LSP
+    lua-language-server
+    pyright
+    typescript-language-server
+    marksman
+    gopls
+    rust-analyzer
+
     # the font everything renders in
     nerd-fonts.hack
   ];
@@ -35,8 +44,9 @@ in
       push = "git push";
       pull = "git pull";
       m = "git switch main";
-      cc = "claude --dangerously-skip-permissions";
-      co = "codex --full-auto";
+      # Removed unsafe high-agency aliases from the upstream dotfiles:
+      # cc = "claude --dangerously-skip-permissions";
+      # co = "codex --full-auto";
     };
   };
 
@@ -60,13 +70,14 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/nvim";
   home.file.".config/herdr".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr";
-  home.file.".claude/settings.json".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
-
-  home.file.".claude/CLAUDE.md".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
-  home.file.".codex/AGENTS.md".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
-  home.file.".config/opencode/AGENTS.md".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  # Intentionally not installed by default: these are the upstream author's
+  # personal AI-agent settings/instructions. Re-enable only after reviewing.
+  # home.file.".claude/settings.json".source =
+  #   config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
+  # home.file.".claude/CLAUDE.md".source =
+  #   config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  # home.file.".codex/AGENTS.md".source =
+  #   config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
+  # home.file.".config/opencode/AGENTS.md".source =
+  #   config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/AGENTS.md";
 }

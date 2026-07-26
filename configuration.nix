@@ -28,12 +28,15 @@
   nix-homebrew = {
     enable = true;
     inherit user;
+    autoMigrate = true;
   };
   homebrew = {
     enable = true;
-    onActivation.cleanup = "zap";  # remove anything not listed here
+    # Safer for an existing Mac: do not remove Homebrew packages/casks that are
+    # installed outside this Nix config. Change to "uninstall" or "zap" only
+    # after you have declared everything you want to keep below.
+    onActivation.cleanup = "none";
     onActivation.autoUpdate = true;
-    onActivation.extraFlags = [ "--force" ];
     brews = [
       "herdr"
     ];
