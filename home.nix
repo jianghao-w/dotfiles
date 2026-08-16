@@ -6,18 +6,31 @@ in
 
 {
   home.username = user;
-  home.homeDirectory = "/Users/${user}";
+  home.homeDirectory = "/home/${user}";
   home.stateVersion = "24.11";
+
+  # Supply desktop integration such as font discovery on non-NixOS Linux.
+  targets.genericLinux.enable = true;
+  xdg.enable = true;
+
   home.packages = with pkgs; [
-    # cli i use constantly
-    ripgrep   # fast search
-    fd        # fast find
-    fzf       # fuzzy finder
-    jq        # json on the command line
+    # CLI tools
+    ripgrep
+    fd
+    fzf
+    jq
     lazygit
     neovim
+    python312
+    claude-code
 
-    # language servers for Neovim LSP
+    # Desktop and clipboard support. Neovim's unnamedplus works under both
+    # Wayland and X11, and WezTerm is installed without a distro-specific repo.
+    wezterm
+    wl-clipboard
+    xclip
+
+    # Language servers for Neovim LSP
     lua-language-server
     pyright
     typescript-language-server
@@ -25,16 +38,21 @@ in
     gopls
     rust-analyzer
 
-    # the font everything renders in
+    # Terminal font
     nerd-fonts.hack
   ];
+
   fonts.fontconfig.enable = true;
   home.sessionVariables.EDITOR = "nvim";
 
+  programs.home-manager.enable = true;
+
   programs.zsh = {
     enable = true;
-    autosuggestion.enable = true;      # ghost text from history
-    syntaxHighlighting.enable = true;  # commands turn green when valid
+    # Preserve the stateVersion-era location and avoid a future default change.
+    dotDir = config.home.homeDirectory;
+    autosuggestion.enable = true;
+    syntaxHighlighting.enable = true;
     initContent = ''
       bindkey '^f' autosuggest-accept
     '';
@@ -44,7 +62,8 @@ in
       push = "git push";
       pull = "git pull";
       m = "git switch main";
-      # Removed unsafe high-agency aliases from the upstream dotfiles:
+      python = "python3";
+      # Unsafe high-agency aliases intentionally remain disabled:
       # cc = "claude --dangerously-skip-permissions";
       # co = "codex --full-auto";
     };
@@ -63,15 +82,15 @@ in
     };
   };
 
-  # Edit-in-place: the real file stays in my repo, ~/.config just points at it.
+  # Edit in place: ~/.config points to the files in this repository.
   home.file.".config/wezterm".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/wezterm";
   home.file.".config/nvim".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/nvim";
   home.file.".config/herdr".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr";
-  # Intentionally not installed by default: these are the upstream author's
-  # personal AI-agent settings/instructions. Re-enable only after reviewing.
+
+  # Personal AI-agent settings remain opt-in. Review before enabling.
   # home.file.".claude/settings.json".source =
   #   config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
   # home.file.".claude/CLAUDE.md".source =

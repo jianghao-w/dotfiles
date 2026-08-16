@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Takes a fresh Mac from nothing to a built nix-darwin config.
-# Run this once. After it finishes, use ./rebuild.sh for every later change.
+# Bootstrap the standalone Home Manager configuration on Ubuntu.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
-echo "==> Step 1: Determinate Nix"
+echo "==> Checking prerequisites"
+for command in git curl; do
+  if ! command -v "$command" >/dev/null 2>&1; then
+    echo "    Missing $command. Install prerequisites first:"
+    echo "    sudo apt update && sudo apt install -y git curl ca-certificates xz-utils"
+    exit 1
+  fi
+done
+
+echo "==> Installing Determinate Nix if needed"
 if command -v nix >/dev/null 2>&1; then
   echo "    nix already installed, skipping"
 else
@@ -15,49 +23,46 @@ else
   . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 fi
 
-echo "==> Step 2: symlink this repo to ~/.dotfiles"
-# home.nix resolves its mkOutOfStoreSymlink paths through ~/.dotfiles, so this
-# has to exist before the first switch or the build will fail to find them.
-ln -sfn "$DIR" ~/.dotfiles
+echo "==> Symlinking this repository to ~/.dotfiles"
+ln -sfn "$DIR" "$HOME/.dotfiles"
 
-echo "==> Step 3: personalize the configured username"
-# Do this before any sudo call: sudo resets $USER to root, so whoami has to
-# run as the real interactive user first.
-REAL_USER="$(whoami)"
+echo "==> Personalizing the configured username"
+REAL_USER="$(id -un)"
 FLAKE_USER="$(sed -nE 's/^[[:space:]]*user = "([^"]+)";.*/\1/p' "$DIR/flake.nix" | head -n1)"
 if [ -z "$FLAKE_USER" ]; then
-  echo "    Could not find the single \"user = \" line in flake.nix."
-  echo "    Edit flake.nix yourself before continuing."
+  echo '    Could not find the single user = line in flake.nix.'
   exit 1
 elif [ "$FLAKE_USER" != "$REAL_USER" ]; then
-  echo "    flake.nix is configured for user \"$FLAKE_USER\", but you are \"$REAL_USER\"."
-  read -r -p "    Rewrite flake.nix's \"user = \" line to \"$REAL_USER\"? [y/N] " REPLY
-  if [ "$REPLY" = "y" ] || [ "$REPLY" = "Y" ]; then
-    sed -i '' -E "s/^([[:space:]]*user = \")[^\"]+(\";.*)/\1${REAL_USER}\2/" "$DIR/flake.nix"
-    echo "    Updated. Review the change with: git diff flake.nix"
+  echo "    flake.nix uses \"$FLAKE_USER\", but your username is \"$REAL_USER\"."
+  read -r -p "    Rewrite it to \"$REAL_USER\"? [y/N] " REPLY
+  if [[ "$REPLY" =~ ^[Yy]$ ]]; then
+    TEMP_FLAKE="$(mktemp)"
+    sed -E 's/^([[:space:]]*user = ")[^"]+(";.*)/\1'"$REAL_USER"'\2/' \
+      "$DIR/flake.nix" > "$TEMP_FLAKE"
+    chmod --reference="$DIR/flake.nix" "$TEMP_FLAKE"
+    mv "$TEMP_FLAKE" "$DIR/flake.nix"
   else
-    echo "    Skipped. Edit the single \"user = \" line in flake.nix yourself before continuing."
+    echo "    Stopped. Update flake.nix before continuing."
     exit 1
   fi
-else
-  echo "    flake.nix already matches \"$REAL_USER\", nothing to do."
 fi
 
-echo "==> Step 4: first darwin-rebuild switch (pinned to nix-darwin-26.05)"
-# darwin-rebuild doesn't exist yet on a fresh machine, so run it straight
-# from the flake this once. After this, rebuild.sh works normally.
-# This fetches the darwin-rebuild tool from the nix-darwin-26.05 release branch,
-# not the exact flake.lock revision. The system config it applies is still pinned
-# by this repo's flake.lock.
-# sudo resets PATH to a secure default that excludes /nix/.../bin, so a
-# freshly installed `nix` would not be found under sudo even though it's
-# on PATH here. Resolve the absolute path first and invoke that instead.
-NIX_BIN="$(command -v nix)"
-# "mac" is the flake host label - if you renamed it, change it in flake.nix
-# and rebuild.sh too.
-sudo "$NIX_BIN" run github:nix-darwin/nix-darwin/nix-darwin-26.05#darwin-rebuild -- \
-  switch --flake ~/.dotfiles#mac
-# If this still fails with "nix: command not found", open a new terminal
-# (Determinate adds nix to new shells' PATH) and re-run ./bootstrap.sh.
+case "$(uname -m)" in
+  x86_64) TARGET="ubuntu-x86_64" ;;
+  aarch64|arm64) TARGET="ubuntu-aarch64" ;;
+  *) echo "Unsupported CPU architecture: $(uname -m)"; exit 1 ;;
+esac
 
-echo "==> Done. Use ./rebuild.sh for future changes."
+echo "==> Applying Home Manager target $TARGET"
+nix run github:nix-community/home-manager/release-26.05 -- \
+  switch --flake "$DIR#$TARGET" -b before-nix
+
+if [ "${SHELL:-}" != "/usr/bin/zsh" ] && [ "${SHELL:-}" != "/bin/zsh" ]; then
+  echo
+  echo "Home Manager configured zsh, but it is not your login shell."
+  echo "For a stable system login shell, run:"
+  echo "  sudo apt install -y zsh && chsh -s \"\$(command -v zsh)\""
+  echo "Then log out and back in."
+fi
+
+echo "==> Done. Use ./rebuild.sh after future changes."
